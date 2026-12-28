@@ -46,6 +46,8 @@ class TestShortenEndpoint(unittest.TestCase):
         create_table(TEST_DATABASE_URL)
 
     def setUp(self):
+        if not TEST_DATABASE_URL:
+            raise RuntimeError("TEST_DATABASE_URL is not configured")
         self.database_patcher = patch(
             "app.database.DATABASE_URL",
             TEST_DATABASE_URL
