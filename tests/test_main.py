@@ -7,11 +7,18 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.database import get_original_url
+from app.database import get_original_url, save_url
 from app.main import app, create_short_url, URLRequest
 
 
 class TestShortenEndpoint(unittest.TestCase):
+
+    def test_homepage_returns_success(self):
+        with TestClient(app) as client:
+            response = client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response.headers["content-type"])
 
     def test_retries_when_short_code_already_exists(self):
         with patch(
@@ -52,11 +59,47 @@ class TestShortenEndpoint(unittest.TestCase):
 
         self.assertEqual(response.status_code, 422)
 
+    def test_non_string_url_returns_422(self):
+        with TestClient(app) as client:
+            response = client.post(
+                "/shorten",
+                json={"url": 12345}
+            )
+
+        self.assertEqual(response.status_code, 422)
+
+    def test_empty_url_returns_400(self):
+        with TestClient(app) as client:
+            response = client.post(
+                "/shorten",
+                json={"url": ""}
+            )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_whitespace_url_returns_400(self):
+        with TestClient(app) as client:
+            response = client.post(
+                "/shorten",
+                json={"url": "   "}
+            )
+
+        self.assertEqual(response.status_code, 400)
+
     def test_invalid_url_returns_400(self):
         with TestClient(app) as client:
             response = client.post(
                 "/shorten",
                 json={"url": "not-a-valid-url"}
+            )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_unsupported_url_scheme_returns_400(self):
+        with TestClient(app) as client:
+            response = client.post(
+                "/shorten",
+                json={"url": "ftp://example.com"}
             )
 
         self.assertEqual(response.status_code, 400)
@@ -127,6 +170,17 @@ class TestShortenEndpoint(unittest.TestCase):
 
             self.assertEqual(response.status_code, 200)
             self.assertEqual(original_url, "https://example.com")
+
+    def test_database_rejects_duplicate_short_code(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            test_db = Path(temp_dir) / "test.db"
+
+            with patch("app.database.DATABASE_PATH", test_db):
+                with TestClient(app):
+                    save_url("abc123", "https://example.com")
+
+                    with self.assertRaises(sqlite3.IntegrityError):
+                        save_url("abc123", "https://example.org")
 
     def test_complete_url_shortening_and_redirect_flow(self):
         original_url = "https://example.com"
