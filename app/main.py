@@ -6,6 +6,8 @@ from app.database import save_url, create_table, get_original_url
 import sqlite3
 from contextlib import asynccontextmanager
 from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -14,9 +16,15 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
+app.mount(
+    "/static",
+    StaticFiles(directory="app/static"),
+    name="static"
+)
+
 @app.get("/")
 def home():
-    return {"message": "URL Shortener API is running"}
+    return FileResponse("app/templates/index.html")
 
 class URLRequest(BaseModel):
     url: str
