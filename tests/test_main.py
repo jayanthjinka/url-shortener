@@ -1,17 +1,67 @@
 
+import os
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
-import sqlite3
-import tempfile
-from pathlib import Path
 
+import psycopg
+from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 
-from app.database import get_original_url, save_url
+from app.database import (
+    create_table,
+    get_original_url,
+    save_url,
+)
 from app.main import app, create_short_url, URLRequest
 
 
+load_dotenv()
+
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+
+
+class MockUniqueViolation(psycopg.errors.UniqueViolation):
+
+    def __init__(self, constraint_name):
+        super().__init__(
+            "duplicate key value violates unique constraint"
+        )
+        self.constraint_name = constraint_name
+
+    @property
+    def diag(self):
+        return SimpleNamespace(
+            constraint_name=self.constraint_name
+        )
+
+
 class TestShortenEndpoint(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        if not TEST_DATABASE_URL:
+            raise RuntimeError("TEST_DATABASE_URL is not configured")
+
+        create_table(TEST_DATABASE_URL)
+
+    def setUp(self):
+        self.database_patcher = patch(
+            "app.database.DATABASE_URL",
+            TEST_DATABASE_URL
+        )
+        self.database_patcher.start()
+
+        connection = psycopg.connect(TEST_DATABASE_URL)
+
+        try:
+            connection.execute("DELETE FROM url_mappings")
+            connection.commit()
+        finally:
+            connection.close()
+
+    def tearDown(self):
+        self.database_patcher.stop()
 
     def test_homepage_returns_success(self):
         with TestClient(app) as client:
@@ -29,8 +79,8 @@ class TestShortenEndpoint(unittest.TestCase):
             with patch(
                 "app.main.save_url",
                 side_effect=[
-                    sqlite3.IntegrityError(
-                        "UNIQUE constraint failed: url_mappings.short_code"
+                    MockUniqueViolation(
+                        "url_mappings_short_code_key"
                     ),
                     None
                 ]
@@ -52,12 +102,12 @@ class TestShortenEndpoint(unittest.TestCase):
 
             with patch(
                 "app.main.save_url",
-                side_effect=sqlite3.IntegrityError(
-                    "NOT NULL constraint failed: url_mappings.original_url"
+                side_effect=MockUniqueViolation(
+                    "another_constraint"
                 )
             ) as mock_save:
 
-                with self.assertRaises(sqlite3.IntegrityError):
+                with self.assertRaises(psycopg.errors.UniqueViolation):
                     create_short_url(
                         URLRequest(url="https://example.com")
                     )
@@ -177,64 +227,85 @@ class TestShortenEndpoint(unittest.TestCase):
         )
 
     def test_url_is_saved_in_database(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            test_db = Path(temp_dir) / "test.db"
+        save_url(
+            "dbtest01",
+            "https://example.com",
+            TEST_DATABASE_URL
+        )
 
-            with patch("app.database.DATABASE_PATH", test_db):
-                with TestClient(app) as client:
-                    response = client.post(
-                        "/shorten",
-                        json={"url": "https://example.com"}
-                    )
+        original_url = get_original_url(
+            "dbtest01",
+            TEST_DATABASE_URL
+        )
 
-                    short_code = response.json()["short_code"]
-
-                    original_url = get_original_url(short_code)
-
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(original_url, "https://example.com")
+        self.assertEqual(original_url, "https://example.com")
 
     def test_database_rejects_duplicate_short_code(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            test_db = Path(temp_dir) / "test.db"
+        save_url(
+            "abc123",
+            "https://example.com",
+            TEST_DATABASE_URL
+        )
 
-            with patch("app.database.DATABASE_PATH", test_db):
-                with TestClient(app):
-                    save_url("abc123", "https://example.com")
-
-                    with self.assertRaises(sqlite3.IntegrityError):
-                        save_url("abc123", "https://example.org")
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            save_url(
+                "abc123",
+                "https://example.org",
+                TEST_DATABASE_URL
+            )
 
     def test_complete_url_shortening_and_redirect_flow(self):
         original_url = "https://example.com"
 
-        with tempfile.TemporaryDirectory() as temp_dir:
-            test_db = Path(temp_dir) / "test.db"
-
-            with patch("app.database.DATABASE_PATH", test_db):
-                with TestClient(
-                    app,
-                    follow_redirects=False
-                ) as client:
-
-                    shorten_response = client.post(
-                        "/shorten",
-                        json={"url": original_url}
+        with patch(
+            "app.main.generate_short_code",
+            return_value="flow01"
+        ):
+            with patch(
+                "app.main.save_url",
+                side_effect=lambda code, url: save_url(
+                    code,
+                    url,
+                    TEST_DATABASE_URL
+                )
+            ):
+                with patch(
+                    "app.main.get_original_url",
+                    side_effect=lambda code: get_original_url(
+                        code,
+                        TEST_DATABASE_URL
                     )
+                ):
+                    with TestClient(
+                        app,
+                        follow_redirects=False
+                    ) as client:
 
-                    self.assertEqual(shorten_response.status_code, 200)
+                        shorten_response = client.post(
+                            "/shorten",
+                            json={"url": original_url}
+                        )
 
-                    short_code = shorten_response.json()["short_code"]
+                        self.assertEqual(
+                            shorten_response.status_code,
+                            200
+                        )
 
-                    redirect_response = client.get(
-                        f"/{short_code}"
-                    )
+                        short_code = shorten_response.json()["short_code"]
 
-                    self.assertEqual(redirect_response.status_code, 307)
-                    self.assertEqual(
-                        redirect_response.headers["location"],
-                        original_url
-                    )
+                        redirect_response = client.get(
+                            f"/{short_code}"
+                        )
+
+                        self.assertEqual(
+                            redirect_response.status_code,
+                            307
+                        )
+
+                        self.assertEqual(
+                            redirect_response.headers["location"],
+                            original_url
+                        )
 
 
 if __name__ == "__main__":

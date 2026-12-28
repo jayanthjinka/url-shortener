@@ -1,21 +1,29 @@
+
+import os
+import psycopg
+
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import RedirectResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+
 from app.validators import is_valid_url
 from app.shortener import generate_short_code
 from app.database import save_url, create_table, get_original_url
-import sqlite3
-from contextlib import asynccontextmanager
-from fastapi.responses import RedirectResponse
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
-import os
 
-BASE_URL = os.getenv("BASE_URL", "http://127.0.0.1:8000").rstrip("/")
+
+BASE_URL = os.getenv(
+    "BASE_URL",
+    "http://127.0.0.1:8000"
+).rstrip("/")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     create_table()
     yield
+
 
 app = FastAPI(lifespan=lifespan)
 
@@ -25,12 +33,15 @@ app.mount(
     name="static"
 )
 
+
 @app.get("/")
 def home():
     return FileResponse("app/templates/index.html")
 
+
 class URLRequest(BaseModel):
     url: str
+
 
 @app.post("/shorten")
 def create_short_url(request: URLRequest):
@@ -47,8 +58,8 @@ def create_short_url(request: URLRequest):
             save_url(short_code, request.url)
             break
 
-        except sqlite3.IntegrityError as error:
-            if "url_mappings.short_code" not in str(error):
+        except psycopg.errors.UniqueViolation as error:
+            if error.diag.constraint_name != "url_mappings_short_code_key":
                 raise
 
     short_url = f"{BASE_URL}/{short_code}"
@@ -57,6 +68,7 @@ def create_short_url(request: URLRequest):
         "short_code": short_code,
         "short_url": short_url
     }
+
 
 @app.get("/{short_code}")
 def redirect_to_original(short_code: str):
