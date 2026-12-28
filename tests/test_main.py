@@ -307,6 +307,18 @@ class TestShortenEndpoint(unittest.TestCase):
                             original_url
                         )
 
+    def test_invalid_short_code_format_returns_404(self):
+        with patch("app.main.get_original_url") as mock_get:
+            with TestClient(app) as client:
+                response = client.get("/invalid-code!")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(
+            response.json()["detail"],
+            "Short URL not found"
+        )
+        mock_get.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
-
 import os
+import re
+
 import psycopg
 
 from contextlib import asynccontextmanager
@@ -72,6 +73,12 @@ def create_short_url(request: URLRequest):
 
 @app.get("/{short_code}")
 def redirect_to_original(short_code: str):
+    if not re.fullmatch(r"[A-Za-z0-9]{6}", short_code):
+        raise HTTPException(
+            status_code=404,
+            detail="Short URL not found"
+        )
+
     original_url = get_original_url(short_code)
 
     if original_url is None:
