@@ -1,53 +1,44 @@
 # URL Shortener
 
-A simple URL shortener built with Python and FastAPI. It takes a long URL, creates a shorter link, and redirects users to the original URL when they open it.
+A URL shortener built with FastAPI and PostgreSQL. It converts long URLs into short links and redirects users to their original destinations.
 
 ## Features
 
-- Shortens valid URLs.
-- Generates unique six-character short codes.
-- Stores URL mappings in SQLite.
-- Redirects users to the original URL.
-- Handles invalid URLs and unknown short links.
-- Provides a simple web interface.
-- Supports a configurable base URL.
+- Validate submitted URLs.
+- Generate unique six-character short codes.
+- Store URL mappings in PostgreSQL.
+- Redirect short URLs to their original destinations.
+- Handle invalid URLs and unknown short codes.
 
-## Technology Stack
+## Tech Stack
 
-- Python
-- FastAPI
-- SQLite
-- HTML
-- CSS
-- JavaScript
-- unittest
+- **Backend:** Python, FastAPI
+- **Database:** PostgreSQL (Neon)
+- **Database Driver:** Psycopg
+- **Validation:** Pydantic
+- **Server:** Uvicorn
+- **Testing:** unittest, FastAPI TestClient
 
 ## Project Structure
 
 ```text
 url-shortener/
 ├── app/
-│   ├── main.py
-│   ├── database.py
-│   ├── validators.py
-│   ├── shortener.py
+│   ├── static/
 │   ├── templates/
-│   │   └── index.html
-│   └── static/
-│       ├── style.css
-│       └── script.js
+│   ├── database.py
+│   ├── main.py
+│   ├── shortener.py
+│   └── validators.py
 ├── tests/
 │   └── test_main.py
 ├── .gitignore
-└── requirements.txt
+├── .python-version
+├── requirements.txt
+└── README.md
 ```
 
-## Requirements
-
-- Python 3.14.4
-- pip
-
-## Installation and Setup
+## Setup
 
 Clone the repository:
 
@@ -56,71 +47,58 @@ git clone https://github.com/jayanthjinka/url-shortener.git
 cd url-shortener
 ```
 
-Create a virtual environment:
+Create and activate a virtual environment:
 
 ```bash
 python3 -m venv .venv
-```
-
-Activate it:
-
-```bash
 source .venv/bin/activate
 ```
 
-Install the required packages:
+Install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-## Environment Configuration
+## Environment Variables
 
-The application uses `BASE_URL` when creating short links.
+Create a `.env` file in the project root:
 
-By default, it uses:
-
-```text
-http://127.0.0.1:8000
+```env
+DATABASE_URL=your_postgresql_connection_string
+BASE_URL=http://127.0.0.1:8000
+TEST_DATABASE_URL=your_test_database_connection_string
 ```
 
-To use a different base URL, set the environment variable before starting the application:
+- `DATABASE_URL`: PostgreSQL connection string used by the application.
+- `BASE_URL`: Base address used when generating short URLs.
+- `TEST_DATABASE_URL`: Separate PostgreSQL connection string used by tests.
 
-```bash
-export BASE_URL="https://your-domain.com"
-```
+Keep `.env` out of version control.
 
-## Running the Application
-
-Start the development server:
+## Run Locally
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-Open the application in your browser:
+Open `http://127.0.0.1:8000` in your browser.
 
-```text
-http://127.0.0.1:8000
-```
+API documentation is available at:
 
-The API documentation is available at:
-
-```text
-http://127.0.0.1:8000/docs
-```
+`http://127.0.0.1:8000/docs`
 
 ## API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/` | Opens the home page. |
-| POST | `/shorten` | Creates a short URL. |
+| GET | `/` | Serves the application interface. |
+| POST | `/shorten` | Validates a URL and returns a short URL. |
 | GET | `/{short_code}` | Redirects to the original URL. |
 
-### Shorten a URL
+### Shorten URL
 
-Send a POST request to `/shorten` with a URL in JSON format:
+**Request:**
 
 ```json
 {
@@ -128,47 +106,35 @@ Send a POST request to `/shorten` with a URL in JSON format:
 }
 ```
 
-The application returns the short code and generated short URL:
+**Response:**
 
 ```json
 {
-  "short_code": "abc123",
-  "short_url": "http://127.0.0.1:8000/abc123"
+  "short_code": "aB12xY",
+  "short_url": "http://127.0.0.1:8000/aB12xY"
 }
 ```
 
-### Open a Short URL
+## Database Schema
 
-Open the generated short URL in a browser. The application looks up the corresponding original URL and redirects you to it.
+**Table:** `url_mappings`
 
-## Running Tests
+| Column | Type | Constraint |
+|---|---|---|
+| id | BIGINT | Primary key, identity |
+| short_code | TEXT | NOT NULL, UNIQUE |
+| original_url | TEXT | NOT NULL |
 
-Run the automated test suite:
+## Testing
+
+Run the test suite:
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-The tests cover URL validation, short-code collisions, database operations, API responses, and the complete shortening and redirect flow.
+Tests use the database configured through `TEST_DATABASE_URL`. Keep it separate from the production database.
 
-## Database Structure
+## Live Application
 
-The application uses SQLite and creates a database file named `urls.db` in the project root.
-
-The `url_mappings` table contains:
-
-| Column | Type | Description |
-|---|---|---|
-| id | INTEGER | Primary key |
-| short_code | TEXT | Unique short code |
-| original_url | TEXT | Original URL |
-
-The database table is created automatically when the application starts.
-
-## Future Improvements
-
-- User accounts
-- Custom short URLs
-- Click tracking and analytics
-- QR code generation
-- Link expiration
+https://url-shortener-4fm3.onrender.com
