@@ -128,6 +128,37 @@ class TestShortenEndpoint(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(original_url, "https://example.com")
 
+    def test_complete_url_shortening_and_redirect_flow(self):
+        original_url = "https://example.com"
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            test_db = Path(temp_dir) / "test.db"
+
+            with patch("app.database.DATABASE_PATH", test_db):
+                with TestClient(
+                    app,
+                    follow_redirects=False
+                ) as client:
+
+                    shorten_response = client.post(
+                        "/shorten",
+                        json={"url": original_url}
+                    )
+
+                    self.assertEqual(shorten_response.status_code, 200)
+
+                    short_code = shorten_response.json()["short_code"]
+
+                    redirect_response = client.get(
+                        f"/{short_code}"
+                    )
+
+                    self.assertEqual(redirect_response.status_code, 307)
+                    self.assertEqual(
+                        redirect_response.headers["location"],
+                        original_url
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()
