@@ -44,8 +44,9 @@ def create_short_url(request: URLRequest):
             save_url(short_code, request.url)
             break
 
-        except sqlite3.IntegrityError:
-            continue
+        except sqlite3.IntegrityError as error:
+            if "url_mappings.short_code" not in str(error):
+                raise
 
     short_url = f"http://127.0.0.1:8000/{short_code}"
 

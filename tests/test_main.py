@@ -29,7 +29,9 @@ class TestShortenEndpoint(unittest.TestCase):
             with patch(
                 "app.main.save_url",
                 side_effect=[
-                    sqlite3.IntegrityError("Duplicate short code"),
+                    sqlite3.IntegrityError(
+                        "UNIQUE constraint failed: url_mappings.short_code"
+                    ),
                     None
                 ]
             ) as mock_save:
@@ -41,6 +43,27 @@ class TestShortenEndpoint(unittest.TestCase):
                 self.assertEqual(result["short_code"], "fresh1")
                 self.assertEqual(mock_generate.call_count, 2)
                 self.assertEqual(mock_save.call_count, 2)
+
+    def test_does_not_retry_for_other_integrity_errors(self):
+        with patch(
+            "app.main.generate_short_code",
+            return_value="abc123"
+        ) as mock_generate:
+
+            with patch(
+                "app.main.save_url",
+                side_effect=sqlite3.IntegrityError(
+                    "NOT NULL constraint failed: url_mappings.original_url"
+                )
+            ) as mock_save:
+
+                with self.assertRaises(sqlite3.IntegrityError):
+                    create_short_url(
+                        URLRequest(url="https://example.com")
+                    )
+
+                mock_generate.assert_called_once()
+                mock_save.assert_called_once()
 
     def test_missing_url_returns_422(self):
         with TestClient(app) as client:
