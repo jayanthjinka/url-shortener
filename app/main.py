@@ -8,6 +8,9 @@ from contextlib import asynccontextmanager
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+import os
+
+BASE_URL = os.getenv("BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -48,7 +51,7 @@ def create_short_url(request: URLRequest):
             if "url_mappings.short_code" not in str(error):
                 raise
 
-    short_url = f"http://127.0.0.1:8000/{short_code}"
+    short_url = f"{BASE_URL}/{short_code}"
 
     return {
         "short_code": short_code,
