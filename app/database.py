@@ -21,16 +21,19 @@ def create_table():
     connection.commit()
     connection.close()
 
+
 def save_url(short_code, original_url):
     connection = get_connection()
 
-    connection.execute(
-        "INSERT INTO url_mappings (short_code, original_url) VALUES (?, ?)",
-        (short_code, original_url)
-    )
+    try:
+        connection.execute(
+            "INSERT INTO url_mappings (short_code, original_url) VALUES (?, ?)",
+            (short_code, original_url)
+        )
+        connection.commit()
 
-    connection.commit()
-    connection.close()
+    finally:
+        connection.close()
 
 def get_original_url(short_code):
     connection = get_connection()

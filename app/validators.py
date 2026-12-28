@@ -10,7 +10,7 @@ def is_valid_url(url):
     try:
         parsed_url = url_adapter.validate_python(url)
 
-        if ".." in parsed_url.host:
+        if parsed_url.host is None or ".." in parsed_url.host:
             return False
 
         return True
